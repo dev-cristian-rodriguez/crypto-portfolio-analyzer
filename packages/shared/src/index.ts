@@ -13,7 +13,7 @@ export type WalletChain = 'evm' | 'solana';
 export type PositionKind = 'liquidity_pool' | 'lending' | 'yield' | 'vault' | 'staking' | 'other';
 
 /** Where a position was discovered. `manual` = entered by hand (form or positions.yaml). */
-export type SourceId = 'debank' | 'aave' | 'pendle' | 'kamino' | 'manual';
+export type SourceId = 'debank' | 'aave' | 'pendle' | 'kamino' | 'clmm' | 'tokens' | 'manual';
 
 /**
  * Money moving between the wallet and a position.

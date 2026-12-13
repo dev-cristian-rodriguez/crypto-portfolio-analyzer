@@ -106,6 +106,8 @@ export const SOURCE_LABEL: Record<string, string> = {
   aave: 'Aave',
   pendle: 'Pendle',
   kamino: 'Kamino',
+  clmm: 'On-chain pools',
+  tokens: 'Yield tokens',
   manual: 'Manual',
 };
 

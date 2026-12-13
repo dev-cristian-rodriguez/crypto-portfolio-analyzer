@@ -14,20 +14,23 @@ Monorepo: **NestJS** API (`apps/api`) + **React** dashboard (`apps/web`) + share
 | --- | --- | --- | --- |
 | **Aave v3** (official GraphQL API) | Supplies, borrows, health factor, APYs on 12 EVM chains | none | Detected from your supply/withdraw/borrow/repay history (USD at the time) |
 | **Pendle** (official API) | PT, YT and LP on every chain, maturity, implied fixed APY | none | First trade + cost basis of the units you hold |
-| **Kamino** (official API) | Kamino Lend and Multiply obligations on Solana | none | First transaction + Kamino's own invested-capital figure |
+| **Kamino** (official API) | Kamino Lend and Multiply obligations on Solana | none | Every deposit, borrow and repay at its date (checked against Kamino's invested figure; Multiply falls back to that figure) |
+| **On-chain pools** (RPC) | Uniswap v3 (7 chains) and PancakeSwap v3 (BNB, Ethereum, Base, Arbitrum) positions, farm-staked included, with uncollected fees and in-range status | none | Not on-chain: you add it |
+| **Yield tokens** (RPC) | Vault and liquid-staking tokens held in the wallet: sUSD3, USD3, sUSDe, sDAI, sUSDS, syrupUSDC, wstETH, rETH, weETH, cbETH, slisBNB, JupSOL, mSOL, JitoSOL, INF, bSOL | none | Ethereum: detected from transfers (Blockscout); elsewhere you add it |
 | **DeBank Cloud** | Every other EVM protocol DeBank indexes: Uniswap, Aerodrome, Morpho, Compound… incl. unclaimed rewards | `DEBANK_ACCESS_KEY` (paid) | Not reported: you add it |
 | **Manual** (form or `positions.yaml`) | Anything else: Meteora, Orca, Raydium, CEX earn… | — | You enter it |
 | DefiLlama coins API | Current and historical token prices | none | — |
 | alternative.me | Crypto Fear & Greed Index | none | — |
 
-Aave and Pendle positions are taken from their own adapters and skipped in DeBank's results,
+Aave, Pendle and v3 pool positions are taken from their own adapters and skipped in DeBank's results,
 so nothing is counted twice. When a position's entry data can't be found, it is flagged
 **"Add entry data"** and the dashboard asks for it. Entry data you enter always takes
 precedence over detected data.
 
 > Jupiter's portfolio API is not public, and Meteora's public API no longer lists positions by
-> wallet, so Solana LPs (Meteora, Orca, Raydium) are added by hand for now. Adding an on-chain
-> adapter for them is the natural next step (see *Extending*).
+> wallet, so Solana LPs (Meteora, Orca, Raydium) are added by hand for now. PancakeSwap Infinity
+> and Uniswap v4 positions are not read yet either. On-chain adapters for them are the natural
+> next step (see *Extending*).
 
 ## How the numbers are computed
 

@@ -11,6 +11,8 @@ const COVERS: Record<string, string> = {
   aave: 'Aave v3 lending on 12 EVM chains',
   pendle: 'Pendle PT, YT and LP on every chain',
   kamino: 'Kamino Lend and Multiply on Solana',
+  clmm: 'Uniswap v3 and PancakeSwap v3 pools, read on-chain (farm-staked included)',
+  tokens: 'Vault and liquid-staking tokens in the wallet: sUSD3, sUSDe, wstETH, JupSOL…',
   debank: 'Every other EVM protocol: Uniswap, Aerodrome, Morpho, Compound…',
 };
 

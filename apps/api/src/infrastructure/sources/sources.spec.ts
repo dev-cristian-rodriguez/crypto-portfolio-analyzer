@@ -4,7 +4,7 @@
  */
 import { groupByMarket, mapAaveHistory, mapAaveMarket, positionsSchema, prettyMarketName } from './aave/aave.mapper';
 import { coveredByDedicatedAdapter, complexProtocolListSchema, kindOf, mapDebankProtocols } from './debank/debank.mapper';
-import { mapKaminoObligation, obligationsSchema, pnlSchema, touchedObligations, userTransactionsSchema } from './kamino/kamino.mapper';
+import { historyItemSchema, mapKaminoObligation, obligationsSchema, pnlSchema, replayObligation, touchedObligations, userTransactionsSchema } from './kamino/kamino.mapper';
 import { dashboardSchema, firstTradeAt, mapPendleHolding, openHoldings, transactionsSchema } from './pendle/pendle.mapper';
 
 const WALLET = '0x1111111111111111111111111111111111111111';
@@ -327,5 +327,58 @@ describe('DeBank mapper', () => {
     expect(kindOf({ name: 'Staked', detail_types: ['common'] })).toBe('staking');
     expect(kindOf({ name: 'Yield', detail_types: ['common'] })).toBe('yield');
     expect(kindOf({ name: 'Rewards', detail_types: ['reward'] })).toBe('other');
+  });
+});
+
+describe('Kamino history replay', () => {
+  const leg = (createdOn: string, transactionDisplayName: string, usd: number, extra: Record<string, unknown> = {}) =>
+    historyItemSchema.parse({
+      kind: 'obligation',
+      obligation: 'Ob1',
+      createdOn,
+      transactionDisplayName,
+      transactionSignature: `sig-${createdOn}`,
+      liquidityToken: transactionDisplayName === 'borrow' || transactionDisplayName === 'repay' ? 'USDC' : 'cbBTC',
+      liquidityTokenMint: 'Mint1',
+      liquidityTokenAmount: '1.5',
+      liquidityUsdValue: String(usd),
+      ...extra,
+    });
+  const history = [
+    leg('2026-04-06T00:00:00Z', 'deposit', 400),
+    leg('2026-04-02T00:00:00Z', 'create', 0),
+    leg('2026-04-02T00:01:00Z', 'deposit', 100),
+    leg('2026-05-01T00:00:00Z', 'borrow', 250),
+    leg('2026-06-01T00:00:00Z', 'repay', 50),
+  ];
+
+  it('dates every leg and skips account creation', () => {
+    const replay = replayObligation(history, 300);
+    expect(replay?.cashflows.map((c) => [c.date.slice(0, 10), c.type, c.usdValue])).toEqual([
+      ['2026-04-02', 'deposit', 100],
+      ['2026-04-06', 'deposit', 400],
+      ['2026-05-01', 'borrow', 250],
+      ['2026-06-01', 'repay', 50],
+    ]);
+    expect(replay?.cashflows[0]).toMatchObject({ tokenId: 'solana:Mint1', amount: 1.5, symbol: 'cbBTC' });
+  });
+
+  it("falls back when the legs disagree with Kamino's invested capital (Multiply loops)", () => {
+    expect(replayObligation(history, 900)).toBeNull();
+    expect(replayObligation(history, 305)).not.toBeNull(); // within 2 %
+  });
+
+  it('falls back on a leg kind it does not know', () => {
+    expect(replayObligation([...history, leg('2026-07-01T00:00:00Z', 'flashBorrow', 10)], null)).toBeNull();
+  });
+
+  it('leaves both legs of a liquidation out and reports the day', () => {
+    const liquidation = [
+      leg('2026-08-01T00:00:00Z', 'withdraw', 120, { isLiquidationWithdrawal: true, transactionSignature: 'liq' }),
+      leg('2026-08-01T00:00:00Z', 'repay', 110, { transactionSignature: 'liq' }),
+    ];
+    const replay = replayObligation([...history, ...liquidation], 300);
+    expect(replay?.cashflows).toHaveLength(4);
+    expect(replay?.liquidations).toEqual(['2026-08-01']);
   });
 });

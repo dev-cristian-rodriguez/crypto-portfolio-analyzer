@@ -81,23 +81,38 @@ function mapToken(t: DebankToken): TokenAmount {
  * Protocols that have a dedicated adapter, matched on DeBank's protocol id
  * (e.g. `aave3`, `base_aave3`, `pendle2`, `arb_pendle2`).
  */
-export function coveredByDedicatedAdapter(protocolId: string, dedicated: { aave: boolean; pendle: boolean }) {
+export interface DedicatedAdapters {
+  aave: boolean;
+  pendle: boolean;
+  /** Uniswap v3 / PancakeSwap v3 positions read on-chain, matched on their position manager. */
+  clmmManagers?: ReadonlySet<string>;
+}
+
+export function coveredByDedicatedAdapter(protocolId: string, dedicated: DedicatedAdapters) {
   const id = protocolId.toLowerCase();
   if (dedicated.aave && /(^|_)aave3$/.test(id)) return true;
   if (dedicated.pendle && /(^|_)pendle2?$/.test(id)) return true;
   return false;
 }
 
+/** A v3 NFT position whose manager the on-chain adapter reads (DeBank's pool id starts with it). */
+export function coveredClmmItem(poolId: string | undefined, dedicated: DedicatedAdapters) {
+  if (!poolId || !dedicated.clmmManagers?.size) return false;
+  const head = poolId.toLowerCase().slice(0, 42);
+  return dedicated.clmmManagers.has(head);
+}
+
 export function mapDebankProtocols(
   protocols: DebankProtocol[],
   wallet: string,
-  dedicated: { aave: boolean; pendle: boolean },
+  dedicated: DedicatedAdapters,
 ): PositionObservation[] {
   const observations: PositionObservation[] = [];
   for (const protocol of protocols) {
     if (coveredByDedicatedAdapter(protocol.id, dedicated)) continue;
     protocol.portfolio_item_list.forEach((item, index) => {
       if (item.stats.asset_usd_value < 0.01 && item.stats.debt_usd_value < 0.01) return;
+      if (coveredClmmItem(item.pool?.id, dedicated)) return;
       const kind = kindOf(item);
       const supplied = (item.detail.supply_token_list ?? item.detail.token_list ?? []).map(mapToken);
       const borrowed = (item.detail.borrow_token_list ?? []).map(mapToken);

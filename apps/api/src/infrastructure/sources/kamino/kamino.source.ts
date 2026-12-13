@@ -4,6 +4,9 @@ import type { PositionObservation, Wallet } from '../../../domain/model';
 import type { PositionSource } from '../../../domain/ports';
 import { mapWithConcurrency, type HttpClient } from '../../http/http-client';
 import {
+  historyItemSchema,
+  historyPageSchema,
+  type KaminoHistoryItem,
   type KaminoReserve,
   mapKaminoObligation,
   marketsSchema,
@@ -16,6 +19,8 @@ import {
 
 const MARKETS_TTL_MS = 6 * 3_600_000;
 const RESERVES_TTL_MS = 10 * 60_000;
+const HISTORY_PAGE_SIZE = 500;
+const HISTORY_MAX_PAGES = 20;
 
 /** Kamino Lend and Multiply obligations, from Kamino's public API (no key needed). */
 export class KaminoSource implements PositionSource {
@@ -58,6 +63,34 @@ export class KaminoSource implements PositionSource {
     return byReserve;
   }
 
+  /** Every lending transaction of the wallet, grouped by obligation; null when unavailable. */
+  private async history(wallet: string): Promise<Map<string, KaminoHistoryItem[]> | null> {
+    try {
+      const byObligation = new Map<string, KaminoHistoryItem[]>();
+      let token: string | null | undefined;
+      for (let page = 0; page < HISTORY_MAX_PAGES; page++) {
+        const query = new URLSearchParams({ env: 'mainnet-beta', limit: String(HISTORY_PAGE_SIZE) });
+        if (token) query.set('paginationToken', token);
+        const data = await this.http.json(
+          `${this.baseUrl}/v3/kamino-market/users/${wallet}/transaction-history?${query}`,
+          historyPageSchema,
+        );
+        for (const raw of data.transactions) {
+          const item = historyItemSchema.safeParse(raw);
+          if (!item.success || item.data.kind !== 'obligation' || !item.data.obligation) continue;
+          const list = byObligation.get(item.data.obligation) ?? [];
+          list.push(item.data);
+          byObligation.set(item.data.obligation, list);
+        }
+        token = data.paginationToken;
+        if (!token || data.transactions.length === 0) return byObligation;
+      }
+      return null; // too long to replay in full: fall back to Kamino's invested figure
+    } catch {
+      return null;
+    }
+  }
+
   async fetchPositions(wallet: Wallet): Promise<PositionObservation[]> {
     const names = await this.marketNames();
     // The wallet's transaction history says which markets to look at and when each obligation
@@ -73,6 +106,8 @@ export class KaminoSource implements PositionSource {
     } catch {
       touched = new Map([...names.keys()].map((m) => [m, new Map<string, string>()]));
     }
+
+    const history = await this.history(wallet.address);
 
     const perMarket = await mapWithConcurrency([...touched.entries()], 3, async ([market, firstTx]) => {
       const raw = await this.http.json(
@@ -100,6 +135,7 @@ export class KaminoSource implements PositionSource {
           wallet: wallet.address,
           firstTxAt: firstTx.get(obligation.obligationAddress) ?? null,
           pnl,
+          history: history?.get(obligation.obligationAddress) ?? null,
         });
       });
     });

@@ -36,10 +36,14 @@ import {
 import { HTTP_CLIENT, HttpClient } from './infrastructure/http/http-client';
 import { DefiLlamaPriceOracle } from './infrastructure/prices/defillama-price-oracle';
 import { AlternativeMeFearGreed } from './infrastructure/sentiment/alternative-me-fear-greed';
+import { EVM_CLIENTS, EvmClients } from './infrastructure/evm/evm-chains';
 import { AaveSource } from './infrastructure/sources/aave/aave.source';
+import { CLMM_MANAGER_ADDRESSES } from './infrastructure/sources/clmm/clmm.mapper';
+import { ClmmSource } from './infrastructure/sources/clmm/clmm.source';
 import { DebankSource } from './infrastructure/sources/debank/debank.source';
 import { KaminoSource } from './infrastructure/sources/kamino/kamino.source';
 import { PendleSource } from './infrastructure/sources/pendle/pendle.source';
+import { TokensSource } from './infrastructure/sources/tokens/tokens.source';
 import {
   MarketController,
   PortfolioController,
@@ -88,6 +92,7 @@ export class AppModule {
         { provide: APP_CONFIG, useValue: config },
         { provide: CLOCK, useValue: overrides.clock ?? systemClock },
         { provide: HTTP_CLIENT, useValue: new HttpClient() },
+        { provide: EVM_CLIENTS, useValue: new EvmClients(config.EVM_RPC_URLS) },
         {
           provide: DATABASE,
           useFactory: () => new Database(config.DATABASE_PATH),
@@ -114,17 +119,24 @@ export class AppModule {
         },
         {
           provide: POSITION_SOURCES,
-          useFactory: (http: HttpClient): PositionSource[] =>
+          useFactory: (http: HttpClient, evm: EvmClients, prices: PriceOracle): PositionSource[] =>
             overrides.sources ?? [
               new AaveSource(http, config.AAVE_API_URL, config.AAVE_CHAIN_IDS, config.AAVE_ENABLED),
               new PendleSource(http, config.PENDLE_API_URL, config.PENDLE_ENABLED),
               new KaminoSource(http, config.KAMINO_API_URL, config.KAMINO_ENABLED),
+              new ClmmSource(evm, prices, config.CLMM_ENABLED),
+              new TokensSource(evm, http, prices, {
+                enabled: config.TOKENS_ENABLED,
+                solanaRpcUrl: config.SOLANA_RPC_URL,
+                blockscout: config.BLOCKSCOUT_URLS,
+              }),
               new DebankSource(http, config.DEBANK_BASE_URL, config.DEBANK_ACCESS_KEY, {
                 aave: config.AAVE_ENABLED,
                 pendle: config.PENDLE_ENABLED,
+                clmmManagers: config.CLMM_ENABLED ? CLMM_MANAGER_ADDRESSES : undefined,
               }),
             ],
-          inject: [HTTP_CLIENT],
+          inject: [HTTP_CLIENT, EVM_CLIENTS, PRICE_ORACLE],
         },
         PortfolioEvents,
         ValuationService,

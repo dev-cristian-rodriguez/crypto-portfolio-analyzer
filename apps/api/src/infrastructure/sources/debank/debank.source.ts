@@ -2,7 +2,7 @@ import type { WalletChain } from '@cpa/shared';
 import type { PositionObservation, Wallet } from '../../../domain/model';
 import type { PositionSource } from '../../../domain/ports';
 import type { HttpClient } from '../../http/http-client';
-import { complexProtocolListSchema, mapDebankProtocols } from './debank.mapper';
+import { complexProtocolListSchema, type DedicatedAdapters, mapDebankProtocols } from './debank.mapper';
 
 /**
  * Every EVM DeFi position DeBank indexes (LPs, lending, staking, vaults…), through the paid
@@ -17,7 +17,7 @@ export class DebankSource implements PositionSource {
     private readonly http: HttpClient,
     private readonly baseUrl: string,
     private readonly accessKey: string | null,
-    private readonly dedicated: { aave: boolean; pendle: boolean },
+    private readonly dedicated: DedicatedAdapters,
   ) {}
 
   status() {

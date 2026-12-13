@@ -11,6 +11,16 @@ const optionalString = z
   .optional()
   .transform((v) => (v && v.trim() !== '' ? v.trim() : null));
 
+/** `a=1,b=2` → { a: '1', b: '2' } */
+function keyValueList(value: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const pair of value.split(',')) {
+    const at = pair.indexOf('=');
+    if (at > 0) out[pair.slice(0, at).trim()] = pair.slice(at + 1).trim();
+  }
+  return out;
+}
+
 const schema = z
   .object({
     PORT: z.coerce.number().int().positive().default(3000),
@@ -46,6 +56,15 @@ const schema = z
     PENDLE_API_URL: z.string().url().default('https://api-v2.pendle.finance/core'),
     KAMINO_ENABLED: bool(true),
     KAMINO_API_URL: z.string().url().default('https://api.kamino.finance'),
+    /** On-chain reads of Uniswap v3 and PancakeSwap v3 positions (no key; public RPCs by default). */
+    CLMM_ENABLED: bool(true),
+    /** Yield-bearing and liquid-staking tokens held in the wallet (sUSDe, wstETH, JupSOL…). */
+    TOKENS_ENABLED: bool(true),
+    /** RPC endpoints per chain, overriding the public defaults: `bsc=https://…,base=https://…`. */
+    EVM_RPC_URLS: z.string().default('').transform(keyValueList),
+    SOLANA_RPC_URL: z.string().url().default('https://api.mainnet-beta.solana.com'),
+    /** Blockscout explorers used to date token deposits, per chain. */
+    BLOCKSCOUT_URLS: z.string().default('ethereum=https://eth.blockscout.com').transform(keyValueList),
     DEFILLAMA_COINS_URL: z.string().url().default('https://coins.llama.fi'),
     FEAR_GREED_URL: z.string().url().default('https://api.alternative.me/fng/'),
 

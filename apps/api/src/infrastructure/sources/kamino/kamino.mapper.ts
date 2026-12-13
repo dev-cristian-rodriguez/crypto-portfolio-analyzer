@@ -79,6 +79,88 @@ export const pnlSchema = z
   })
   .loose();
 
+/** One page of `/v3/kamino-market/users/{wallet}/transaction-history`; items are parsed one by one. */
+export const historyPageSchema = z
+  .object({ transactions: z.array(z.unknown()), paginationToken: z.string().nullish() })
+  .loose();
+
+export const historyItemSchema = z
+  .object({
+    kind: z.string(),
+    obligation: z.string().optional(),
+    createdOn: z.string(),
+    transactionDisplayName: z.string(),
+    transactionSignature: z.string().optional(),
+    liquidityToken: z.string().optional(),
+    liquidityTokenMint: z.string().optional(),
+    liquidityTokenAmount: num.optional(),
+    liquidityUsdValue: num.optional(),
+    isLiquidationWithdrawal: z.boolean().optional(),
+  })
+  .loose();
+
+export type KaminoHistoryItem = z.infer<typeof historyItemSchema>;
+
+const LEG_TYPES: Record<string, 'deposit' | 'withdraw' | 'borrow' | 'repay' | null> = {
+  deposit: 'deposit',
+  withdraw: 'withdraw',
+  borrow: 'borrow',
+  repay: 'repay',
+  create: null,
+};
+
+export interface KaminoReplay {
+  cashflows: NonNullable<PositionObservation['entry']>['cashflows'];
+  liquidations: string[];
+}
+
+/**
+ * Turns an obligation's history into dated cashflows, valued in USD at the time by Kamino.
+ * Liquidations are left out: the liquidator, not the user, moved that collateral and debt, and
+ * the loss already shows in the position's value. Returns null when a leg is of a kind this
+ * code does not know, or when the replay disagrees with the invested capital Kamino computes
+ * itself (Multiply loops and flash loans make raw legs misleading): then the caller falls back
+ * to Kamino's figure as a single deposit.
+ */
+export function replayObligation(
+  items: KaminoHistoryItem[],
+  kaminoInvestedUsd: number | null,
+): KaminoReplay | null {
+  const liquidated = new Set(
+    items.filter((i) => i.isLiquidationWithdrawal && i.transactionSignature).map((i) => i.transactionSignature!),
+  );
+  const cashflows: KaminoReplay['cashflows'] = [];
+  const liquidations = new Set<string>();
+  for (const item of [...items].sort((a, b) => a.createdOn.localeCompare(b.createdOn))) {
+    const name = item.transactionDisplayName.toLowerCase();
+    if (!(name in LEG_TYPES)) return null;
+    const type = LEG_TYPES[name];
+    if (!type) continue;
+    if (item.isLiquidationWithdrawal || (item.transactionSignature && liquidated.has(item.transactionSignature))) {
+      liquidations.add(item.createdOn.slice(0, 10));
+      continue;
+    }
+    if (item.liquidityUsdValue === undefined) return null;
+    cashflows.push({
+      date: item.createdOn,
+      type,
+      tokenId: item.liquidityTokenMint ? `solana:${item.liquidityTokenMint}` : null,
+      symbol: item.liquidityToken ?? null,
+      amount: item.liquidityTokenAmount ?? null,
+      usdValue: item.liquidityUsdValue,
+      note: null,
+    });
+  }
+  if (cashflows.length === 0) return null;
+  const sign = { deposit: 1, repay: 1, withdraw: -1, borrow: -1, claim: 0 } as const;
+  const invested = cashflows.reduce((acc, c) => acc + sign[c.type] * (c.usdValue ?? 0), 0);
+  if (kaminoInvestedUsd !== null) {
+    const tolerance = Math.max(1, Math.abs(kaminoInvestedUsd) * 0.02);
+    if (Math.abs(invested - kaminoInvestedUsd) > tolerance) return null;
+  }
+  return { cashflows, liquidations: [...liquidations] };
+}
+
 export type KaminoObligation = z.infer<typeof obligationSchema>;
 export type KaminoReserve = z.infer<typeof reservesSchema>[number];
 export type KaminoUserTransactions = z.infer<typeof userTransactionsSchema>;
@@ -152,6 +234,8 @@ export function mapKaminoObligation(input: {
   wallet: string;
   firstTxAt: string | null;
   pnl: KaminoPnl | null;
+  /** The obligation's own transactions, from the wallet's history (null when unavailable). */
+  history?: KaminoHistoryItem[] | null;
 }): PositionObservation {
   const { obligation: o, reserves } = input;
   const stats = o.refreshedStats;
@@ -200,6 +284,8 @@ export function mapKaminoObligation(input: {
   }
 
   const invested = input.pnl?.invested?.usd;
+  const replay = input.history?.length ? replayObligation(input.history, invested ?? null) : null;
+  for (const day of replay?.liquidations ?? []) notes.push(`Partly liquidated on ${day}`);
   return {
     source: 'kamino',
     externalId: o.obligationAddress,
@@ -219,10 +305,12 @@ export function mapKaminoObligation(input: {
     expiry: null,
     url: `https://app.kamino.finance/lending/obligation/${o.obligationAddress}?market=${input.marketAddress}`,
     notes,
-    // Kamino computes invested capital itself (it nets out Multiply loops and flash loans),
-    // which is more reliable than replaying each transaction leg.
-    entry:
-      input.firstTxAt && invested !== undefined && invested > 0
+    // Each deposit, borrow and repay at its own date, when they add up to the invested capital
+    // Kamino computes itself; otherwise Kamino's figure as one deposit at the first transaction
+    // (it nets out Multiply loops and flash loans, which raw legs would double count).
+    entry: replay
+      ? { cashflows: replay.cashflows }
+      : input.firstTxAt && invested !== undefined && invested > 0
         ? {
             cashflows: [
               {
