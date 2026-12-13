@@ -1,0 +1,30 @@
+{
+  "name": "crypto-portfolio-analyzer",
+  "private": true,
+  "description": "Self-hosted dashboard for DeFi liquidity pools, lending and yield positions: invested capital, net result, pending fees, returns and the Fear & Greed Index.",
+  "packageManager": "pnpm@11.20.0",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "build:shared": "pnpm --filter @cpa/shared build",
+    "dev": "pnpm build:shared && pnpm --parallel --filter @cpa/api --filter @cpa/web dev",
+    "build": "pnpm build:shared && pnpm --filter @cpa/api build && pnpm --filter @cpa/web build",
+    "start": "pnpm --filter @cpa/api start:prod",
+    "typecheck": "pnpm build:shared && pnpm -r --filter !@cpa/shared typecheck",
+    "lint": "eslint .",
+    "test": "pnpm build:shared && pnpm -r --filter !@cpa/shared test",
+    "verify": "pnpm typecheck && pnpm lint && pnpm test && pnpm build",
+    "format": "prettier --write ."
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.1",
+    "eslint": "^9.39.1",
+    "eslint-config-prettier": "^10.1.8",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "globals": "^16.5.0",
+    "prettier": "^3.6.2",
+    "typescript": "5.9.3",
+    "typescript-eslint": "^8.75.0"
+  }
+}

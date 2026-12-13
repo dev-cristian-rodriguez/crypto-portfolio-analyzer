@@ -1,0 +1,11 @@
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+.env
+.env.*
+!.env.example
+data/*.db
+data/*.db-*
+positions.yaml
+.DS_Store

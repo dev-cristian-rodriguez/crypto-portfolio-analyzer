@@ -1,0 +1,10 @@
+packages:
+  - apps/*
+  - packages/*
+
+# Packages whose install scripts are not needed (they ship prebuilt binaries).
+allowBuilds:
+  '@parcel/watcher': false
+  '@nestjs/core': false
+  unrs-resolver: false
+  esbuild: false

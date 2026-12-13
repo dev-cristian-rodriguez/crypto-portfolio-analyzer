@@ -1,0 +1,16 @@
+services:
+  app:
+    build: .
+    image: crypto-portfolio-analyzer
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      HOST: 0.0.0.0
+    # Bound to localhost on the host. To reach it from other machines, set
+    # DASHBOARD_USER/DASHBOARD_PASSWORD in .env and change this to "3000:3000".
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - ./data:/data

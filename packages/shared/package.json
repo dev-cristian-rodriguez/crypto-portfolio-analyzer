@@ -1,0 +1,15 @@
+{
+  "name": "@cpa/shared",
+  "version": "0.1.0",
+  "private": true,
+  "description": "API contract types shared by the api and the web app (types only, no runtime code).",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
+  }
+}

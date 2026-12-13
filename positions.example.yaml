@@ -1,0 +1,40 @@
+# Copy to positions.yaml (git-ignored). The app reloads it a couple of seconds after you save.
+# Everything here can also be done from the dashboard; use this file if you prefer text
+# (or want to hand the details of a new position to an assistant to write for you).
+#
+# Token price ids are DefiLlama ids: `coingecko:<coingecko id>` (coingecko:solana,
+# coingecko:usd-coin…) or `<chain>:<token address>` (base:0x8335…, solana:<mint>).
+# A cashflow takes `usdValue`, or `tokenId` + `amount` (priced in USD on its date), or both.
+# Cashflow types: deposit, withdraw, borrow, repay, claim (fees or rewards collected).
+
+wallets:
+  - chain: evm
+    address: "0x0000000000000000000000000000000000000000"
+    label: Main EVM
+  - chain: solana
+    address: "11111111111111111111111111111111"
+    label: Phantom
+
+# Positions no adapter can read (Meteora, Orca, Raydium, CEX earn…).
+# `holdings` are the token amounts in the position now: update them when they change.
+positions:
+  - key: meteora-sol-usdc
+    protocol: Meteora DLMM
+    chain: solana
+    kind: liquidity_pool       # liquidity_pool | lending | yield | vault | staking | other
+    name: SOL-USDC
+    cashflows:
+      - { date: 2026-11-01, type: deposit, tokenId: coingecko:solana, amount: 10 }
+      - { date: 2026-11-01, type: deposit, tokenId: coingecko:usd-coin, amount: 1500 }
+      - { date: 2026-11-20, type: claim, usdValue: 12.5, note: fees claimed }
+    holdings:
+      - { tokenId: coingecko:solana, amount: 11.2 }
+      - { tokenId: coingecko:usd-coin, amount: 1310 }
+    pendingFeesUsd: 18.4
+
+# Entry data for positions found automatically. `position` is the key shown in the
+# position's detail view (e.g. a DeBank LP, which has no entry date of its own).
+entries:
+  - position: "debank:base:base_aerodrome:0xpool:0"
+    cashflows:
+      - { date: 2026-10-15, type: deposit, usdValue: 2500 }
